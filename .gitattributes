@@ -1,0 +1,3 @@
+# Prevent binary files from getting modified by LF/CRLF conversion
+*.hex binary
+*.bin binary
