@@ -2,7 +2,7 @@
 
 state "Welcome Screen" as Welcome #999999
 [*] --> Welcome
-Welcome --> Countdown : joystick\npressed
+Welcome --> Countdown : joystick\nor button\npressed
 
 state Countdown #ffff99
 Countdown --> Welcome : joystick\npressed

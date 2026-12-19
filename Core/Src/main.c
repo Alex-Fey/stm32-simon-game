@@ -164,10 +164,13 @@ int main(void)
 
   // Initialize the TFT shield object in code and on chip, with failure handling
   TFTShield18_create(&hi2c1);
+/* ===== ALEX CODE START ======================================================================== */
+  bool shield_detected = true;
   if (!TFTShield18_begin())
   {
+    shield_detected = false;
+/* ===== ALEX CODE END ======================================================================== */
     printf("Failed to initialize TFT shield!\n\r");
-    return 1;
   } else {
     printf("TFT shield initialized successfully!\n\r");
   }
@@ -256,9 +259,9 @@ int main(void)
           welcome_screen_drawn = true;
         }
         
-        // Transition to countdown state if joystick is pressed
+        // Transition to countdown state if joystick is pressed or a button is pressed
         // 200ms delay to prevent immediate transition
-        if (time_in_state >= 200 && !(buttons & TFTSHIELD_BUTTON_IN)) {
+        if (time_in_state >= 200 && (pressed_button() != ' ' || (shield_detected && !(buttons & TFTSHIELD_BUTTON_IN)))) {
           time_in_state = -20;
           state = 'c';
           welcome_screen_drawn = false;
@@ -328,7 +331,7 @@ int main(void)
 
         // Transition to welcome screen state if joystick is pressed
         // 200ms delay to prevent immediate transition
-        if (time_in_state >= 200 && !(buttons & TFTSHIELD_BUTTON_IN)) {
+        if (time_in_state >= 200 && (shield_detected && !(buttons & TFTSHIELD_BUTTON_IN))) {
           time_in_state = -20;
           state = 's';
         }
@@ -403,7 +406,7 @@ int main(void)
 
         // Transition to welcome screen state if joystick is pressed
         // 200ms delay to prevent immediate transition
-        if (time_in_state >= 200 && !(buttons & TFTSHIELD_BUTTON_IN)) {
+        if (time_in_state >= 200 && (shield_detected && !(buttons & TFTSHIELD_BUTTON_IN))) {
           time_in_state = -20;
           state = 's';
         }
@@ -449,7 +452,7 @@ int main(void)
 
         // Transition to welcome screen state if joystick is pressed
         // 200ms delay to prevent immediate transition
-        if (time_in_state >= 200 && !(buttons & TFTSHIELD_BUTTON_IN)) {
+        if (time_in_state >= 200 && (shield_detected && !(buttons & TFTSHIELD_BUTTON_IN))) {
           time_in_state = -20;
           state = 's';
         }
