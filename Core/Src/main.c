@@ -164,12 +164,12 @@ int main(void)
 
   // Initialize the TFT shield object in code and on chip, with failure handling
   TFTShield18_create(&hi2c1);
-/* ===== ALEX CODE START ======================================================================== */
+/* ===== ALEX CODE START ============================================================================================ */
   bool shield_detected = true;
   if (!TFTShield18_begin())
   {
     shield_detected = false;
-/* ===== ALEX CODE END ======================================================================== */
+/* ===== ALEX CODE END ============================================================================================== */
     printf("Failed to initialize TFT shield!\n\r");
   } else {
     printf("TFT shield initialized successfully!\n\r");
@@ -194,7 +194,7 @@ int main(void)
 
   /* Place extra user setup code here */
 
-/* ===== ALEX CODE START ======================================================================== */
+/* ===== ALEX CODE START ============================================================================================ */
 
   // State:
   // 's' = welcome screen
@@ -221,6 +221,7 @@ int main(void)
   uint32_t sequence_length = 0;
   uint32_t playback_speed = 400; // Milliseconds for each note in the sequence. Must be a multiple of 20 and >=40
   char last_pressed_button = ' ';
+  int sequence_correct_time = -1; // Time at which the player finished entering the correct sequence
 
   // Initialize LEDs, buttons, and buzzer
   RCC->AHB2ENR |= RCC_AHB2ENR_GPIOBEN | RCC_AHB2ENR_GPIOCEN; // Enable GPIOB and GPIOC clocks
@@ -279,19 +280,25 @@ int main(void)
             Display_fillScreen(ST77XX_RED);
             Display_print("3");
             break;
-          case 1000:
+          case 400:
             Display_setTextSize(3, 3);
             Display_setCursor(Display_width() / 2 - 58, 50);
             Display_fillScreen(ST77XX_ORANGE);
             Display_print("2");
             break;
-          case 2000:
+          case 800:
             Display_setTextSize(3, 3);
             Display_setCursor(Display_width() / 2 - 58, 50);
             Display_fillScreen(ST77XX_YELLOW);
             Display_print("1");
             break;
-          case 3000:
+          case 1200:
+            Display_setTextSize(3, 3);
+            Display_setCursor(Display_width() / 2 - 58, 50);
+            Display_fillScreen(ST77XX_GREEN);
+            Display_print("0");
+            break;
+          case 1600:
             // Transition to playing sequence state
             time_in_state = -20;
             state = 'p';
@@ -311,20 +318,26 @@ int main(void)
             buzzerSetNote(&buzzer, NOTE_B, 0);
             buzzerEnable(&buzzer);
             break;
-          case 500:
+          case 300:
             buzzerDisable(&buzzer);
             break;
-          case 1000:
+          case 400:
             buzzerEnable(&buzzer);
             break;
-          case 1500:
+          case 700:
             buzzerDisable(&buzzer);
             break;
-          case 2000:
+          case 800:
+            buzzerEnable(&buzzer);
+            break;
+          case 1100:
+            buzzerDisable(&buzzer);
+            break;
+          case 1200:
             buzzerSetNote(&buzzer, NOTE_B, 1);
             buzzerEnable(&buzzer);
             break;
-          case 2500:
+          case 1500:
             buzzerDisable(&buzzer);
             break;
         }
@@ -386,7 +399,7 @@ int main(void)
               buzzerSetNote(&buzzer, NOTE_G, 0);
               break;
             case 'y':
-              buzzerSetNote(&buzzer, NOTE_B, 0);
+              buzzerSetNote(&buzzer, NOTE_B, 1);
               break;
           }
           buzzerEnable(&buzzer);
@@ -400,6 +413,7 @@ int main(void)
           time_in_state = -20;
           state = 'r';
           sequence_pos = 0;
+          sequence_correct_time = -1;
         } else if (time_in_state % playback_speed == playback_speed - 20) {
           sequence_pos++;
         }
@@ -415,13 +429,11 @@ int main(void)
       case 'r':
         // Read buttons after all buttons have been released
         if (last_pressed_button == ' ' && pressed_button() == sequence[sequence_pos] && sequence_pos == sequence_length - 1) {
-          // Play the next sequence
-          state = 'p';
-          sequence_increased = false;
-          time_in_state = -20;
-        } else if (last_pressed_button == ' ' && pressed_button() == sequence[sequence_pos]) {
-          // Read the next button and turn its corresponding LED on
-          sequence_pos++;
+          sequence_correct_time = time_in_state;
+        }
+        
+        if (last_pressed_button == ' ' && pressed_button() == sequence[sequence_pos]) {
+          // Read the current button and turn its corresponding LED on
           set_led(pressed_button(), 1);
           switch (sequence[sequence_pos]) {
             case 'r':
@@ -434,10 +446,13 @@ int main(void)
               buzzerSetNote(&buzzer, NOTE_G, 0);
               break;
             case 'y':
-              buzzerSetNote(&buzzer, NOTE_B, 0);
+              buzzerSetNote(&buzzer, NOTE_B, 1);
               break;
           }
           buzzerEnable(&buzzer);
+
+          // Move to the next button if there's another
+          if (sequence_pos != sequence_length - 1) sequence_pos++;
         } else if (last_pressed_button == ' ' && pressed_button() != sequence[sequence_pos] && pressed_button() != ' ') {
           // Game over!
           state = 'g';
@@ -446,6 +461,13 @@ int main(void)
           // Turn off the LED when the button is released
           set_led(last_pressed_button, 0);
           buzzerDisable(&buzzer);
+        }
+
+        // Play the next sequence 600ms after the player finishes entering the correct sequence
+        if (sequence_correct_time >= 0 && time_in_state == sequence_correct_time + 600) {
+          state = 'p';
+          sequence_increased = false;
+          time_in_state = -20;
         }
 
         last_pressed_button = pressed_button();
@@ -460,8 +482,6 @@ int main(void)
       // ---- GAME OVER ----
       case 'g':
         if (!game_over_screen_drawn) {
-          set_all_leds(1);
-          
           // Clear the screen
           Display_fillScreen(ST77XX_RED);
 
@@ -478,8 +498,8 @@ int main(void)
           game_over_screen_drawn = true;
         }
         
-        // Flash LEDs a sequence of random colors for one second
-        if (time_in_state % 40 == 0 && time_in_state <= 2000) {
+        // Flash LEDs a sequence of random colors
+        if (time_in_state % 40 == 0) {
           HAL_RNG_GenerateRandomNumber(&hrng, &random_num);
           switch (random_num % 4) {
             case 0:
@@ -496,35 +516,35 @@ int main(void)
               break;
           }
           set_led(active_led, 1);
-        } else if (time_in_state % 40 == 20 && time_in_state <= 2000) {
+        } else if (time_in_state % 40 == 20) {
           set_led(active_led, 0);
         }
 
         // Play the loser sound
         switch (time_in_state) {
           case 0:
-            buzzerSetNote(&buzzer, NOTE_E, 1);
+            buzzerSetNote(&buzzer, NOTE_E, 0);
             buzzerEnable(&buzzer);
             break;
-          case 250:
+          case 300:
             buzzerDisable(&buzzer);
             break;
-          case 500:
-            buzzerSetNote(&buzzer, NOTE_E_FLAT, 1);
+          case 400:
+            buzzerSetNote(&buzzer, NOTE_E_FLAT, 0);
             buzzerEnable(&buzzer);
             break;
-          case 750:
+          case 700:
             buzzerDisable(&buzzer);
             break;
-          case 1000:
-            buzzerSetNote(&buzzer, NOTE_D, 1);
+          case 800:
+            buzzerSetNote(&buzzer, NOTE_D, 0);
             buzzerEnable(&buzzer);
             break;
-          case 1250:
+          case 1100:
             buzzerDisable(&buzzer);
             break;
-          case 1500:
-            buzzerSetNote(&buzzer, NOTE_D_FLAT, 1);
+          case 1200:
+            buzzerSetNote(&buzzer, NOTE_D_FLAT, 0);
             buzzerEnable(&buzzer);
             break;
           case 2000:
@@ -544,7 +564,7 @@ int main(void)
     time_in_state += 20;
     DWT_delayMs(20); // 50 loops per second
 
-/* ===== ALEX CODE END ========================================================================== */
+/* ===== ALEX CODE END ============================================================================================== */
 
     /* USER CODE END WHILE */
 
